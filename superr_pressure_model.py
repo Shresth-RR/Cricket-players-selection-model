@@ -39,8 +39,7 @@ Honest notes on this version
   identical.
 * The ball file's extras columns are codes, not run counts, so extras are
   estimated (1 run per wide / no-ball / bye / leg-bye, 5 per penalty).
-* The weights are a judgement. Use --backtest to test them out of sample
-  instead of trusting them.
+
 """
 import argparse
 import glob
@@ -87,9 +86,9 @@ EXTRA_RUNS = {"wide": 1, "Overstep": 1, "other": 1, "legbyes": 1, "byes": 1, "Pe
 NOT_BOWLER_WICKET = ("run out", "retired", "obstruct", "timed")
 
 
-# --------------------------------------------------------------------------- #
+
 # 1. Load
-# --------------------------------------------------------------------------- #
+
 def _find(data_dir, suffix):
     hits = glob.glob(os.path.join(data_dir, "*" + suffix))
     if not hits:
@@ -108,9 +107,9 @@ def load(data_dir):
     return balls, matches, comps
 
 
-# --------------------------------------------------------------------------- #
+
 # 2. Prepare balls
-# --------------------------------------------------------------------------- #
+
 def prepare(balls, matches, comps):
     m = matches.merge(comps[["comp_id", "comp_name", "match_format"]], on="comp_id", how="left")
     m["ipl"] = m.comp_name.str.startswith("IPL")
@@ -147,9 +146,9 @@ def prepare(balls, matches, comps):
     return d, m
 
 
-# --------------------------------------------------------------------------- #
+
 # 3. Win probability and leverage
-# --------------------------------------------------------------------------- #
+
 def _features(inn, ball, wk, runs, t1):
     ball = np.asarray(ball, float); wk = np.asarray(wk, float); runs = np.asarray(runs, float)
     left = np.clip(120 - ball, 0, 120)
@@ -212,9 +211,9 @@ def win_prob(d):
     return d.drop(columns="_code")
 
 
-# --------------------------------------------------------------------------- #
+
 # 4. Match tiers and opposition strength
-# --------------------------------------------------------------------------- #
+
 def tiers(d, m):
     t = pd.Series("League", index=m.match_id)
     mm = m.set_index("match_id")
@@ -261,9 +260,9 @@ def tiers(d, m):
     return d
 
 
-# --------------------------------------------------------------------------- #
+
 # 5. Per-side frames: value per ball and pressure flags
-# --------------------------------------------------------------------------- #
+
 def add_flags(d):
     g = d.groupby(["match_id", "innings"])
     d["_w"] = d.is_wicket.astype(int)
@@ -314,9 +313,9 @@ def side_frame(d, side):
     return x
 
 
-# --------------------------------------------------------------------------- #
+
 # 6. Streams
-# --------------------------------------------------------------------------- #
+
 def streams(x, keys):
     k = keys + ["pid"]
     out = pd.DataFrame(index=x.groupby(k).size().index)
@@ -353,9 +352,8 @@ def streams(x, keys):
     return out.reset_index()
 
 
-# --------------------------------------------------------------------------- #
 # 7. Slice scores
-# --------------------------------------------------------------------------- #
+
 def score(df, min_balls, min_matches, weights=None):
     w = weights or CFG["weights"]
     el = df[(df.n >= min_balls) & (df.mt >= min_matches)].copy()
@@ -383,10 +381,8 @@ def rate(x, weights=None):
     return slices, pooled
 
 
-# --------------------------------------------------------------------------- #
-# 8. Final rank
-# --------------------------------------------------------------------------- #
-def final_rank(slices, pooled, names, min_lists=1):
+
+# 8. Final rank def final_rank(slices, pooled, names, min_lists=1):
     agg = slices.groupby("pid").agg(pts=("pts", "sum"), lists=("pts", lambda s: (s > 0).sum()),
                                     peak=("score", "max"))
     fin = pooled.set_index("pid").join(agg).fillna({"pts": 0, "lists": 0, "peak": 0})
@@ -402,9 +398,9 @@ def final_rank(slices, pooled, names, min_lists=1):
     return fin
 
 
-# --------------------------------------------------------------------------- #
+
 # 9. Backtest and tuning (how the model is improved without guesswork)
-# --------------------------------------------------------------------------- #
+
 def backtest(slices, weights, target="H", first_test_year=2024):
     """Do scores built from earlier years predict next year's pressure value?
 
@@ -444,9 +440,9 @@ def tune_weights(slices, target="H", trials=300, seed=0):
 
 
 
-# --------------------------------------------------------------------------- #
+
 # 10. Diagnostics: is the win-probability model any good?
-# --------------------------------------------------------------------------- #
+
 def wp_diagnostics(d, bins=10):
     """Out-of-fold quality of the win-probability model, per innings.
 
@@ -472,9 +468,8 @@ def wp_diagnostics(d, bins=10):
     return pd.DataFrame(rows), pd.concat(cal)
 
 
-# --------------------------------------------------------------------------- #
 # 11. Uncertainty: how stable is each rank if the matches had gone differently?
-# --------------------------------------------------------------------------- #
+
 def rank_uncertainty(d, side, names, n_boot=100, min_lists=1, seed=0, top=15):
     """Bootstrap over MATCHES (not balls): resample matches with replacement,
     recompute streams, slice scores and the final rank, and record each player's rank.
@@ -531,9 +526,9 @@ def leave_one_stream_out(x, base_fin_ranks, names, k=10):
     return pd.Series(out, name="top%d_survivors_without_stream" % k)
 
 
-# --------------------------------------------------------------------------- #
+
 # Orchestration
-# --------------------------------------------------------------------------- #
+
 def run(data_dir, out_dir, min_lists=1, do_backtest=False, n_boot=0, diagnostics=False, sensitivity=False):
     os.makedirs(out_dir, exist_ok=True)
     balls, matches, comps = load(data_dir)
